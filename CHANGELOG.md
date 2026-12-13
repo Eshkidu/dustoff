@@ -1,5 +1,13 @@
 # What's new in Dustoff
 
+## 1.0.0: The first full release (2026-12-12)
+
+- Dustoff is out of early versions. Drop in your games, pick up a controller and play: NES, SNES, N64, Game Boy, GBC, GBA, GameCube, Wii and Wii U.
+- Wii U games that need you to tilt the GamePad now work with a normal controller: a stick does the tilting. New Super Mario Bros. U and New Super Luigi U use the right stick from the start.
+- For any other Wii U game, pick a stick under Tilt the GamePad in its controls. It's off unless you turn it on.
+- If your Wii games are set to the Classic or GameCube controller and a game doesn't support it, Dustoff now switches that game to a controller it does support.
+- PlayStation, Switch Pro and other controllers are supported but have only been tested with an Xbox controller standing in for them. If yours acts up, tell us in the Discord's #controller-reports.
+
 ## 0.1.6: Easier to get around (2026-11-17)
 
 - Moving around the Shelf with a controller now goes where you expect: left and right go along a shelf, and up and down go to the shelf above or below, landing on the game in the same spot.

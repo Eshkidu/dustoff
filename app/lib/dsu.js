@@ -135,11 +135,16 @@ function padData(slot, st, counter) {
   b[53] = an(X.LB); // L1
   b[54] = Math.max(0, Math.min(255, st.rt | 0)); // R2
   b[55] = Math.max(0, Math.min(255, st.lt | 0)); // L2
-  // Touch points stay zero. Motion: timestamp + "resting flat" so nothing drifts.
-  b.writeBigUInt64LE(BigInt(Date.now()) * 1000n, 68);
-  b.writeFloatLE(0, 76);
-  b.writeFloatLE(-1, 80);
-  b.writeFloatLE(0, 84);
+  // Touch points stay zero. Motion: "resting flat" so nothing drifts, unless a stick is tilting it.
+  const mo = motion[slot];
+  const rad = (mo.angle * Math.PI) / 180;
+  b.writeBigUInt64LE(BigInt(Math.round(mo.t * 1000)), 68);
+  b.writeFloatLE(Math.sin(rad), 76); // accel X
+  b.writeFloatLE(-Math.cos(rad), 80); // accel Y
+  b.writeFloatLE(0, 84); // accel Z
+  b.writeFloatLE(0, 88); // gyro pitch
+  b.writeFloatLE(0, 92); // gyro yaw
+  b.writeFloatLE(mo.rate, 96); // gyro roll (deg/s), matches the accel change so Cemu's fusion agrees
   return finish(b);
 }
 
@@ -150,10 +155,35 @@ const counters = new Array(SLOTS).fill(0);
 const clients = new Map(); // "ip:port" -> { addr, port, slots: Set, all: bool, until }
 let tick = null;
 
+// Tilt: a stick axis turns the pad like a steering wheel (roll). The angle eases toward the
+// stick position at a capped speed, so the gyro rate stays believable.
+const TILT_MAX = 45; // degrees at full stick
+const TILT_SPEED = 360; // degrees per second, max
+const TILT_SIGN = 1; // flip if tilting feels backwards
+const motion = Array.from({ length: SLOTS }, () => ({ angle: 0, rate: 0, t: Date.now(), from: null }));
+function stepMotion(slot) {
+  const mo = motion[slot];
+  const now = performance.timeOrigin + performance.now();
+  const dt = Math.max(0.001, Math.min(0.1, (now - mo.t) / 1000));
+  mo.t = now;
+  let v = mo.from ? (pads[slot][mo.from] || 0) / 32767 : 0;
+  v = Math.abs(v) < 0.15 ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - 0.15) / 0.85);
+  const target = TILT_SIGN * v * TILT_MAX;
+  const step = Math.max(-TILT_SPEED * dt, Math.min(TILT_SPEED * dt, target - mo.angle));
+  mo.angle += step;
+  mo.rate = step / dt;
+}
+// Which stick axis tilts this slot ('rx', 'lx') or null for off.
+function setTilt(slot, from) {
+  if (slot < 0 || slot >= SLOTS) return;
+  Object.assign(motion[slot], { from: from || null, angle: 0, rate: 0 });
+}
+
 function sendTo(c, buf) {
   if (sock) sock.send(buf, c.port, c.addr, () => {});
 }
 function pushSlot(slot) {
+  stepMotion(slot);
   const now = Date.now();
   let msg = null;
   for (const [k, c] of clients) {
@@ -224,9 +254,13 @@ function stop(owner = 'coop') {
   users.delete(owner);
   if (users.size) {
     if (owner === 'coop') for (let i = 0; i < P1_SLOT; i++) pads[i] = Object.assign({}, NEUTRAL);
-    if (owner === 'p1') pads[P1_SLOT] = Object.assign({}, NEUTRAL);
+    if (owner === 'p1') {
+      pads[P1_SLOT] = Object.assign({}, NEUTRAL);
+      setTilt(P1_SLOT, null);
+    }
     return;
   }
+  for (let i = 0; i < SLOTS; i++) setTilt(i, null);
   clearInterval(tick);
   tick = null;
   clients.clear();
@@ -257,4 +291,17 @@ const statsText = () =>
     sent: stats.sent,
     p1Buttons: stats.lastP1.toString(16),
   });
-module.exports = { statsText, start, stop, setPad, clearPad, PORT, NAME, SLOTS, P1_SLOT, X, _test: { padData, crc32 } };
+module.exports = {
+  statsText,
+  start,
+  stop,
+  setPad,
+  clearPad,
+  setTilt,
+  PORT,
+  NAME,
+  SLOTS,
+  P1_SLOT,
+  X,
+  _test: { padData, crc32 },
+};

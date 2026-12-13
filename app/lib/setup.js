@@ -8,7 +8,7 @@ const { execFile } = require('child_process');
 const { P, ryuExe, ryuData } = require('./store');
 const { setIniValue } = require('./controls');
 
-const UA = 'GameLauncherHub/0.1.0 (Windows)';
+const UA = 'Dustoff (Windows)';
 const LOG = path.join(P.cache, 'hub.log');
 const log = (...a) => {
   try {

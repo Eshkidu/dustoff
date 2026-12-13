@@ -13,7 +13,7 @@ const updater = require('./lib/update');
 const discord = require('./lib/discord');
 const { P, SYS } = store;
 
-const UA = 'GameLauncherHub/0.1.0 (Windows)';
+const UA = 'Dustoff (Windows)';
 let hub, overlay;
 
 // Self-test mode (DUSTOFF_SELFTEST=1): opens hidden, renders every screen in every theme,
@@ -58,6 +58,7 @@ function createWindows() {
   for (const g of store.get().games) runner.refreshResume(g);
   // Mario Kart Wii used a Dolphin per-game file for Classic Controller; the hub handles that now.
   for (const g of store.get().games) {
+    if (controls.gameDefaults(g)) store.save(); // e.g. GamePad tilt on the right stick for NSMBU
     if (g.sys === 'wii' && /^RMC/.test(g.discId || '') && !g.controlsMigrated) {
       g.controls = g.controls || { mode: 'cls', map: {} };
       g.controlsMigrated = true;
@@ -334,6 +335,7 @@ function addGame(info, dest, results) {
     raGameId: null,
   };
   db.ignored = db.ignored.filter(x => x !== dest.toLowerCase()); // adding it on purpose un-hides it
+  controls.gameDefaults(g);
   db.games.unshift(g);
   results.added.push(g);
   store.save();

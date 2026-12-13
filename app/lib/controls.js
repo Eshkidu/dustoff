@@ -230,6 +230,8 @@ const SYSTEMS = {
       B('lsc', 'Left stick click', 'ls', 15),
       B('rsc', 'Right stick click', 'rs', 16),
       G('dpad', 'D-pad', ['dpad', 'left', 'right'], 'dpad', [11, 12, 13, 14]),
+      // Motion, not a mapping: Dustoff turns the stick into GamePad tilt over its DSU feed.
+      G('tilt', 'Tilt the GamePad', ['none', 'right', 'left'], 'none', []),
       B('home', 'Home', 'none', 27),
       B('screen', 'Swap screens', 'none', 26),
       B('mic', 'Blow into mic', 'none', 25),
@@ -465,6 +467,7 @@ Entries = ${dsu.NAME}:127.0.0.1:${dsu.PORT};
 // or on Dustoff's DSU feed (slot 3) for any other controller.
 function applyCemu(eff, src) {
   const dsu = src && src.kind === 'sdl' ? require('./dsu') : null;
+  const tilt = TILT_SRC[eff.map.tilt] || null;
   const entries = [];
   const add = (mapping, inputId) => {
     const c = dsu ? DSU_CEMU[inputId] : INPUTS[inputId] && INPUTS[inputId].cemu;
@@ -503,11 +506,28 @@ ${entries.map(([m, b]) => `			<entry>\n				<mapping>${m}</mapping>\n				<button>
 		</mappings>${
       dsu
         ? `
+		<motion>${tilt ? 'true' : 'false'}</motion>
 		<ip>127.0.0.1</ip>
 		<port>${dsu.PORT}</port>`
         : ''
     }
-	</controller>
+	</controller>${
+    // Xbox pads have no motion sensor: a second, button-less controller on Dustoff's feed supplies the tilt.
+    tilt && !dsu
+      ? `
+	<controller>
+		<api>DSUController</api>
+		<uuid>${require('./dsu').P1_SLOT}</uuid>
+		<display_name>Dustoff tilt</display_name>
+		<rumble>0</rumble>
+		<motion>true</motion>
+		<mappings>
+		</mappings>
+		<ip>127.0.0.1</ip>
+		<port>${require('./dsu').PORT}</port>
+	</controller>`
+      : ''
+  }
 </emulated_controller>
 `;
   const dir = path.join(P.cemu, 'portable', 'controllerProfiles');
@@ -800,10 +820,44 @@ function restoreGuests() {
   }
 }
 
+// Wii U tilt: which stick axis becomes GamePad tilt (null = off).
+const TILT_SRC = { right: 'rx', left: 'lx' };
+function tiltOf(g, settings) {
+  if (!g || g.sys !== 'wiiu') return null;
+  const saved = (settings && settings.controls) || {};
+  const eff = effective('wiiu', saved.wiiu, g.controls);
+  return (eff && TILT_SRC[eff.map.tilt]) || null;
+}
+// Games that need GamePad tilt get it on the right stick by default (once; the user can turn it off).
+const TILT_GAMES = /^New Super (Mario Bros\.|Luigi) U\b/i;
+function gameDefaults(g) {
+  if (!g || g.sys !== 'wiiu' || g.tiltDefaulted || !TILT_GAMES.test(g.title || '')) return false;
+  g.controls = g.controls || { map: {} };
+  g.controls.map = g.controls.map || {};
+  const m = (g.controls.map.std = g.controls.map.std || {});
+  if (!m.tilt) m.tilt = 'right';
+  g.tiltDefaulted = true;
+  return true;
+}
+
 // Called right before launch. Returns extra RetroArch config lines (or []).
 // src = native.padSource(): which kind of controller Player 1 has (null/xinput = Xbox, as before).
+// Wii games that don't support the system's controller type (e.g. Classic default, but the game only
+// takes Wii Remote + Nunchuk) get a supported type of their own. Uses GameTDB's g.ctrls.
+function wiiFitMode(g, saved) {
+  if (g.sys !== 'wii' || !Array.isArray(g.ctrls) || (g.controls && g.controls.mode)) return null;
+  const want = (saved.wii && saved.wii.mode) || SYSTEMS.wii.defMode;
+  const needs = { cls: 'classiccontroller', gc: 'gamecube' }[want];
+  if (!needs || g.ctrls.includes(needs)) return null;
+  if (g.ctrls.includes('classiccontroller')) return 'cls';
+  if (g.ctrls.includes('gamecube')) return 'gc';
+  return g.ctrls.includes('nunchuk') ? 'nun' : 'side';
+}
+
 function apply(g, settings, src) {
   const saved = (settings && settings.controls) || {};
+  const fit = wiiFitMode(g, saved);
+  if (fit) g.controls = Object.assign({ map: {} }, g.controls, { mode: fit }); // saved with the game
   const eff = effective(g.sys, saved[g.sys], g.controls);
   if (!eff) return [];
   const emu = SYSTEMS[g.sys].emu;
@@ -825,6 +879,8 @@ module.exports = {
   restoreGuests,
   effective,
   forRenderer,
+  tiltOf,
+  gameDefaults,
   setIniValue,
   SYSTEMS,
   INPUTS,

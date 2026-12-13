@@ -152,7 +152,7 @@ ${bullets(entry)}
 
 **Download:** DustoffSetup-Public.exe below. Double-click, wait about a minute, and Dustoff opens.
 
-- Windows 10/11, 64-bit. An Xbox controller is recommended for now. Support for more controllers is coming.
+- Windows 10/11, 64-bit. Xbox controllers are the best tested. PlayStation, Switch Pro and most others are supported; please report any trouble.
 - Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**.
 - Dustoff does not include any games, BIOS files, keys or firmware. Use your own copies of games you own.
 - Built in: RetroArch (NES, SNES, N64, Game Boy, GBC, GBA), Dolphin (GameCube, Wii), Cemu (Wii U).

@@ -131,7 +131,10 @@ function launch(id, resume, opts = {}) {
   // Switch Pro...): RetroArch uses its SDL driver, and Dolphin/Cemu get it through Dustoff's DSU feed.
   native.refreshPads();
   const pad = native.padSource();
-  const p1Feed = !!(pad && pad.kind === 'sdl' && (kind === 'dolphin' || kind === 'cemu'));
+  // Wii U games that need GamePad tilt get it from a stick through the same feed (any controller).
+  const tilt = kind === 'cemu' ? controls.tiltOf(g, store.get().settings) : null;
+  const p1Feed = !!((pad && pad.kind === 'sdl' && (kind === 'dolphin' || kind === 'cemu')) || tilt);
+  if (tilt) log('tilt from', tilt);
   if (pad && pad.kind === 'sdl') log('controller', pad.type, JSON.stringify(pad.name));
   try {
     raBinds = controls.apply(g, store.get().settings, pad);
@@ -174,10 +177,11 @@ function launch(id, resume, opts = {}) {
   if (!fs.existsSync(exe)) return { error: `Emulator not found: ${exe}` };
   log('launch', g.sys, JSON.stringify(g.title), 'resume=' + !!resume, args.join(' '));
   const env = pad && pad.kind === 'sdl' ? { ...process.env, SDL_GAMECONTROLLER_USE_BUTTON_LABELS: '0' } : undefined;
-  if (p1Feed)
-    require('./dsu')
-      .start('p1')
-      .catch(e => log('controller feed failed:', e.message));
+  if (p1Feed) {
+    const dsu = require('./dsu');
+    dsu.start('p1').catch(e => log('controller feed failed:', e.message));
+    dsu.setTilt(dsu.P1_SLOT, tilt);
+  }
   const proc = spawn(exe, args, { cwd, windowsHide: false, env });
   current = { game: g, proc, kind, start: Date.now(), paused: false, overlayOpen: false, guests, p1Feed };
   proc.on('error', err => {

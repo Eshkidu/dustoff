@@ -229,6 +229,35 @@ const section = t => console.log('\n' + t);
     controls.apply({ sys: 'wiiu' }, settings);
     if (!/<api>XInput<\/api>/.test(fs.readFileSync(f, 'utf8'))) throw new Error('Xbox not restored');
   });
+  await test('New Super Mario Bros. U gets GamePad tilt once, and turning it off sticks', () => {
+    const g = { sys: 'wiiu', title: 'New Super Mario Bros. U' };
+    eq(controls.gameDefaults(g), true, 'first time');
+    eq(controls.tiltOf(g, settings), 'rx', 'tilt stick');
+    const f = path.join(P.cemu, 'portable', 'controllerProfiles', 'controller0.xml');
+    controls.apply(g, settings);
+    const x = fs.readFileSync(f, 'utf8');
+    if (!/<api>XInput<\/api>/.test(x) || !/<api>DSUController<\/api>/.test(x))
+      throw new Error('tilt controller missing');
+    g.controls.map.std.tilt = 'none';
+    eq(controls.gameDefaults(g), false, 'second time');
+    eq(controls.tiltOf(g, settings), null, 'tilt after turning it off');
+    controls.apply(g, settings);
+    if (/DSUController/.test(fs.readFileSync(f, 'utf8'))) throw new Error('tilt controller left behind');
+    eq(controls.gameDefaults({ sys: 'wiiu', title: 'Super Mario 3D World' }), false, 'other games');
+  });
+  await test("Wii games that can't use the Classic Controller switch to one they support", () => {
+    const cls = { controls: { wii: { mode: 'cls', map: {} } } };
+    const fit = (ctrls, controlsOwn) => {
+      const g = { sys: 'wii', ctrls, controls: controlsOwn };
+      controls.apply(g, cls);
+      return g.controls && g.controls.mode;
+    };
+    eq(fit(['wiimote', 'nunchuk']), 'nun', 'Nunchuk game');
+    eq(fit(['wiimote', 'gamecube']), 'gc', 'GameCube game');
+    eq(fit(['wiimote']), 'side', 'Wii Remote game');
+    eq(fit(['wiimote', 'classiccontroller']), undefined, 'Classic game');
+    eq(fit(['wiimote', 'nunchuk'], { mode: 'side', map: {} }), 'side', "player's own choice");
+  });
   await test('DSU server keeps running while a friend session or Player 1 still needs it', async () => {
     const dsu = require(path.join(APP, 'lib', 'dsu'));
     await dsu.start('p1');

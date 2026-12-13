@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { P, SYS } = require('./store');
 
-const UA = 'GameLauncherHub/0.1.0 (Windows)';
+const UA = 'Dustoff (Windows)';
 const EXT = {
   nes: 'nes',
   unf: 'nes',
